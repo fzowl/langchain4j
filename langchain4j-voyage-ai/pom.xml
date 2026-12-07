@@ -59,6 +59,16 @@
 
     </dependencies>
 
+    <build>
+        <resources>
+            <resource>
+                <filtering>true</filtering>
+                <!-- the version is sent to Voyage AI in the X-Voyage-Wrapper header -->
+                <directory>src/main/resources</directory>
+            </resource>
+        </resources>
+    </build>
+
     <profiles>
         <!--
             Runs this module's existing tests with langchain4j-core-jackson3 on the test classpath,

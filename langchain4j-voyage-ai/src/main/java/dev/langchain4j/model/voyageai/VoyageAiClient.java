@@ -15,9 +15,14 @@ import dev.langchain4j.http.client.HttpClientBuilderLoader;
 import dev.langchain4j.http.client.HttpRequest;
 import dev.langchain4j.http.client.SuccessfulHttpResponse;
 import dev.langchain4j.http.client.log.LoggingHttpClient;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 
@@ -26,6 +31,28 @@ class VoyageAiClient {
     public static final String DEFAULT_BASE_URL = "https://api.voyageai.com/v1/";
     static final String MONGODB_BASE_URL = "https://ai.mongodb.com/v1/";
     private static final String MONGODB_API_KEY_PREFIX = "al-";
+
+    private static final String MODEL_HEADER = "X-Voyage-Model";
+    private static final String WRAPPER_HEADER = "X-Voyage-Wrapper";
+    private static final String WRAPPER = readWrapper();
+
+    /**
+     * The {@code name/version} of this project, sent in {@code X-Voyage-Wrapper} so that Voyage AI knows the
+     * requests come from LangChain4j. Read from a resource filled in at build time.
+     */
+    private static String readWrapper() {
+        try (InputStream in = VoyageAiClient.class.getResourceAsStream("/langchain4j-voyage-ai.properties")) {
+            if (in == null) {
+                throw new IllegalStateException("langchain4j-voyage-ai.properties is missing from the classpath");
+            }
+            Properties properties = new Properties();
+            properties.load(in);
+            return ensureNotBlank(properties.getProperty("name"), "name") + "/"
+                    + ensureNotBlank(properties.getProperty("version"), "version");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     /**
      * The base URL used when none is given: the MongoDB endpoint for an API key that starts with {@code al-}
@@ -63,6 +90,7 @@ class VoyageAiClient {
                 ensureNotBlank(getOrDefault(builder.baseUrl, defaultBaseUrl(builder.apiKey)), "baseUrl"));
 
         Map<String, String> defaultHeaders = new HashMap<>();
+        defaultHeaders.put(WRAPPER_HEADER, WRAPPER);
         if (builder.apiKey != null) {
             defaultHeaders.put("Authorization", "Bearer " + builder.apiKey);
         }
@@ -70,14 +98,16 @@ class VoyageAiClient {
         this.customHeadersSupplier = getOrDefault(builder.customHeadersSupplier, () -> Map::of);
     }
 
-    private Map<String, String> buildRequestHeaders() {
+    private Map<String, String> buildRequestHeaders(String model) {
+        // header names are case-insensitive: a custom header must not be able to shadow the model header
+        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.putAll(defaultHeaders);
         Map<String, String> dynamicHeaders = customHeadersSupplier.get();
-        if (isNullOrEmpty(dynamicHeaders)) {
-            return defaultHeaders;
+        if (!isNullOrEmpty(dynamicHeaders)) {
+            headers.putAll(dynamicHeaders);
         }
-
-        Map<String, String> headers = new HashMap<>(defaultHeaders);
-        headers.putAll(dynamicHeaders);
+        // Voyage AI requires this header on every request, always equal to the model in the body
+        headers.put(MODEL_HEADER, ensureNotBlank(model, "model"));
         return headers;
     }
 
@@ -89,7 +119,7 @@ class VoyageAiClient {
                 .body(toJson(request))
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .addHeaders(buildRequestHeaders())
+                .addHeaders(buildRequestHeaders(request.getModel()))
                 .build();
 
         SuccessfulHttpResponse successfulHttpResponse = httpClient.execute(httpRequest);
@@ -105,7 +135,7 @@ class VoyageAiClient {
                 .body(toJson(request))
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .addHeaders(buildRequestHeaders())
+                .addHeaders(buildRequestHeaders(request.getModel()))
                 .build();
 
         SuccessfulHttpResponse successfulHttpResponse = httpClient.execute(httpRequest);
@@ -121,7 +151,7 @@ class VoyageAiClient {
                 .body(toJson(request))
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .addHeaders(buildRequestHeaders())
+                .addHeaders(buildRequestHeaders(request.getModel()))
                 .build();
 
         SuccessfulHttpResponse successfulHttpResponse = httpClient.execute(httpRequest);
@@ -136,7 +166,7 @@ class VoyageAiClient {
                 .body(toJson(request))
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .addHeaders(buildRequestHeaders())
+                .addHeaders(buildRequestHeaders(request.getModel()))
                 .build();
 
         SuccessfulHttpResponse successfulHttpResponse = httpClient.execute(httpRequest);
