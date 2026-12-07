@@ -9,7 +9,7 @@
     </parent>
 
     <artifactId>langchain4j-voyage-ai</artifactId>
-    <name>LangChain4j :: Integration :: Voyage AI</name>
+    <name>LangChain4j :: Integration :: Voyage AI by MongoDB</name>
 
     <dependencies>
 
@@ -58,6 +58,16 @@
         </dependency>
 
     </dependencies>
+
+    <build>
+        <resources>
+            <resource>
+                <filtering>true</filtering>
+                <!-- the version is sent to Voyage AI in the X-Voyage-Wrapper header -->
+                <directory>src/main/resources</directory>
+            </resource>
+        </resources>
+    </build>
 
     <profiles>
         <!--
